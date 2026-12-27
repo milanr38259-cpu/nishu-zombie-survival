@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820">
+<title>Nishu Zombie Survival 2.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font-family:system-ui,Arial;display:flex;justify-content:center}
+#app{width:min(100%,700px);padding:10px;display:flex;flex-direction:column;gap:9px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:19px;margin:0;color:#ff6848;letter-spacing:1px}.sub{font-size:10px;color:#aab7c2}
+.hud{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.stat{background:#263440;border:1px solid #455664;border-radius:9px;padding:7px 4px;text-align:center;font-size:11px}.stat b{display:block;font-size:16px}
+#arena{height:min(62vh,490px);min-height:330px;position:relative;border:1px solid #52616d;border-radius:13px;overflow:hidden;background:#18232b}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#screen{position:absolute;inset:0;background:#071019df;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:10px}
+#screen h2{font-size:30px;color:#ff6243;margin:0;text-shadow:0 0 15px #d43d25}
+#screen p{font-size:13px;color:#d1d9df;max-width:330px}
+button{border:1px solid #586a77;background:#293b49;color:#fff;border-radius:11px;padding:12px 13px;font-weight:800;font-size:13px;touch-action:manipulation}
+button:active{transform:scale(.96);filter:brightness(1.3)}
+.primary{background:#e34e31;border:0;padding:14px 25px;font-size:16px}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.actions button{min-height:52px}
+#fire{background:#a92f24;border-color:#f56b4c;font-size:15px}
+.utility{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.note{text-align:center;color:#9eabb5;font-size:11px}
+#toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#101820e8;border:1px solid #657987;padding:7px 12px;border-radius:20px;font-size:12px;display:none;white-space:nowrap}
+</style></head>
+<body><main id="app">
+<header><div><h1>🧟 NISHU ZOMBIE SURVIVAL 2.0</h1><div class="sub">SURVIVE THE NIGHT • MOBILE EDITION</div></div><div class="sub">v2.0</div></header>
+<section class="hud">
+<div class="stat">❤️ HEALTH<b id="hp">100</b></div><div class="stat">🔫 AMMO<b id="ammo">∞</b></div><div class="stat">☠️ KILLS<b id="kills">0</b></div><div class="stat">🪙 COINS<b id="coins">0</b></div>
+</section>
+<div id="arena"><canvas id="game"></canvas><div id="toast"></div><div id="screen"><div style="font-size:54px">🧟‍♂️</div><h2>ZOMBIE ATTACK!</h2><p>AK-47, Shotgun, Health Kit और Boss Zombie के साथ रात में जिंदा रहो!</p><p>दिशा वाले बटन से चलो और FIRE दबाकर Zombies को मारो।</p><button class="primary" id="start">▶ START GAME</button></div></div>
+<div class="actions"><button id="left">⬅ LEFT</button><button id="fire">🔫 FIRE</button><button id="right">RIGHT ➡</button></div>
+<div class="actions"><button id="up">⬆ UP</button><button id="down">⬇ DOWN</button><button id="switch">🔁 CHANGE GUN</button></div>
+<div class="utility"><button id="heal">🩹 HEALTH KIT<br><small>Cost: 10 coins</small></button><button id="shop">🛒 WEAPON SHOP</button><button id="sound">🔊 SOUND ON</button></div>
+<div class="note">मोबाइल: बटन दबाकर रखें • कंप्यूटर: Arrow Keys + Space • Boss हर 5वें Level पर आएगा</div>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),c=$('game'),g=c.getContext('2d'),screen=$('screen');
+let w=600,h=420,alive=false,last=0,frame=0,spawn=0,fireDelay=0,player,foes=[],shots=[],drops=[],sparks=[];
+let score=0,kills=0,coins=0,level=1,gun='AK-47',akAmmo=160,sgAmmo=36,sound=true,audio=null;
+let key={left:false,right:false,up:false,down:false,fire:false};
+function resize(){let r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0);draw()}
+new ResizeObserver(resize).observe(c);
+function tone(freq=180,dur=.07,type='square'){if(!sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let o=audio.createOscillator(),a=audio.createGain();o.type=type;o.frequency.value=freq;a.gain.value=.035;o.connect(a);a.connect(audio.destination);o.start();a.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.stop(audio.currentTime+dur)}catch(e){}}
+function say(t){let el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>el.style.display='none',1500)}
+function hud(){$('hp').textContent=Math.max(0,Math.ceil(player.hp));$('ammo').textContent=gun==='AK-47'?akAmmo:sgAmmo;$('kills').textContent=kills;$('coins').textContent=coins}
+function start(){player={x:w/2,y:h*.78,hp:100,inv:0};foes=[];shots=[];drops=[];sparks=[];score=0;kills=0;coins=0;level=1;akAmmo=160;sgAmmo=36;gun='AK-47';frame=0;spawn=0;fireDelay=0;alive=true;screen.style.display='none';hud();say('Level 1: Survive!');last=performance.now();requestAnimationFrame(loop)}
+function end(){alive=false;screen.style.display='flex';screen.innerHTML=`<div style="font-size:50px">💀</div><h2>GAME OVER</h2><p>Score: <b>${score}</b> • Kills: <b>${kills}</b> • Coins: <b>${coins}</b></p><button class="primary" id="again">↻ PLAY AGAIN</button>`;$('again').onclick=start}
+function bg(){
+let sky=g.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#101c2c');sky.addColorStop(.5,'#39434a');sky.addColorStop(1,'#171c20');g.fillStyle=sky;g.fillRect(0,0,w,h);
+g.fillStyle='#202b32';for(let i=0;i<11;i++){let x=i*w/10,b=45+(i*31%90);g.fillRect(x,h*.38-b,w/13,b);g.fillStyle='#b18b50';for(let j=0;j<3;j++)g.fillRect(x+5+j*11,h*.38-b+12,4,6);g.fillStyle='#202b32'}
+g.fillStyle='#303638';g.beginPath();g.moveTo(w*.31,h*.36);g.lineTo(w*.69,h*.36);g.lineTo(w*1.1,h);g.lineTo(-w*.1,h);g.fill();
+g.strokeStyle='#c6a052';g.lineWidth=2;g.setLineDash([16,18]);g.beginPath();g.moveTo(w/2,h*.38);g.lineTo(w/2,h);g.stroke();g.setLineDash([]);
+for(let i=0;i<6;i++){let x=i*w/5;g.fillStyle='#242b2e';g.fillRect(x,h*.52,3,25);g.fillStyle='#d6a951';g.beginPath();g.arc(x+1,h*.52,7,0,7);g.fill()}
+}
+function person(x,y,boss=false){
+let r=boss?22:13;g.fillStyle='#080b0daa';g.beginPath();g.ellipse(x,y+r*.9,r*1.3,r*.55,0,0,7);g.fill();
+g.fillStyle=boss?'#633d43':'#496b50';g.fillRect(x-r*.55,y-r*.1,r*1.1,r*1.3);
+g.fillStyle=boss?'#9b5b55':'#79976c';g.beginPath();g.arc(x,y-r*.48,r*.55,0,7);g.fill();
+g.fillStyle='#ff3828';g.fillRect(x-r*.35,y-r*.56,4,3);g.fillRect(x+r*.12,y-r*.56,4,3);
+g.strokeStyle='#5e805e';g.lineWidth=boss?8:5;g.beginPath();g.moveTo(x-r*.4,y);g.lineTo(x-r*.8,y+r*.5);g.moveTo(x+r*.4,y);g.lineTo(x+r*.8,y+r*.5);g.stroke();
+if(boss){g.fillStyle='#ffd34d';g.font='bold 11px system-ui';g.textAlign='center';g.fillText('BOSS',x,y-r-8);g.fillStyle='#222';g.fillRect(x-23,y-r-5,46,5);g.fillStyle='#ef4938';g.fillRect(x-23,y-r-5,46*Math.max(0,foes.find(z=>z.x===x)?.hp||1)/8,5)}
+}
+function hero(){let x=player.x,y=player.y;g.fillStyle='#090d11aa';g.beginPath();g.ellipse(x,y+14,21,9,0,0,7);g.fill();g.fillStyle='#294454';g.fillRect(x-12,y-17,24,31);g.fillStyle='#d3a786';g.beginPath();g.arc(x,y-25,11,0,7);g.fill();g.fillStyle='#141c24';g.fillRect(x-11,y-34,22,7);g.fillStyle='#b8c3c9';g.fillRect(x-9,y+12,7,14);g.fillRect(x+3,y+12,7,14);g.save();g.translate(x,y-8);g.rotate(-.2);g.fillStyle='#aebbc3';g.fillRect(3,-3,gun==='AK-47'?29:23,6);g.fillStyle='#242b32';g.fillRect(25,-2,9,4);g.restore();if(player.inv>0){g.strokeStyle='#8ce6ff';g.lineWidth=2;g.beginPath();g.arc(x,y,25,0,7);g.stroke()}}
+function draw(){bg();foes.forEach(z=>person(z.x,z.y,z.boss));drops.forEach(d=>{g.font='20px sans-serif';g.textAlign='center';g.fillText(d.type==='heal'?'🩹':'🪙',d.x,d.y)});shots.forEach(b=>{g.fillStyle='#ffd35c';g.beginPath();g.arc(b.x,b.y,b.r,0,7);g.fill()});sparks.forEach(p=>{g.globalAlpha=Math.max(0,p.life/18);g.fillStyle='#ff6945';g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill();g.globalAlpha=1});hero();g.fillStyle='#ffffffaa';g.font='11px system-ui';g.textAlign='left';g.fillText('LEVEL '+level,10,18)}
+function shoot(){if(!alive||fireDelay>0)return;let ammo=gun==='AK-47'?akAmmo:sgAmmo;if(ammo<=0){say('Ammo खत्म! Shop में जाओ');tone(90,.1);return}if(gun==='AK-47'){akAmmo--;fireDelay=8}else{sgAmmo--;fireDelay=25}let target=foes.reduce((a,z)=>!a||Math.hypot(z.x-player.x,z.y-player.y)<Math.hypot(a.x-player.x,a.y-player.y)?z:a,null);let dx=target?target.x-player.x:0,dy=target?target.y-player.y:-1,len=Math.hypot(dx,dy)||1;let spread=gun==='AK-47'?1:3;for(let i=0;i<spread;i++){let angle=Math.atan2(dy,dx)+(i-(spread-1)/2)*.12;shots.push({x:player.x,y:player.y-22,vx:Math.cos(angle)*9,vy:Math.sin(angle)*9,r:gun==='AK-47'?3:4,damage:gun==='AK-47'?1:2})}tone(gun==='AK-47'?115:75,.06)}
+function loop(t){if(!alive)return;let dt=Math.min((t-last)/16.67,2);last=t;frame++;if(key.left)player.x-=3.3*dt;if(key.right)player.x+=3.3*dt;if(key.up)player.y-=3.3*dt;if(key.down)player.y+=3.3*dt;player.x=Math.max(18,Math.min(w-18,player.x));player.y=Math.max(h*.42,Math.min(h-25,player.y));if(key.fire)shoot();fireDelay=Math.max(0,fireDelay-dt);player.inv=Math.max(0,player.inv-dt);
+spawn+=dt;let interval=Math.max(20,66-level*3);if(spawn>interval){spawn=0;let boss=level%5===0&&foes.filter(z=>z.boss).length===0&&kills%5===0;foes.push({x:Math.random()*w,y:h*.35-4,r:boss?22:13,hp:boss?8:1,max:boss?8:1,boss,speed:(boss?.48:.72+Math.random()*.48)+level*.035})}
+foes.forEach(z=>{let dx=player.x-z.x,dy=player.y-z.y,d=Math.hypot(dx,dy)||1;z.x+=dx/d*z.speed*dt;z.y+=dy/d*z.speed*dt;if(d<27&&player.inv<=0){player.hp-=z.boss?.75:.28;player.inv=7;tone(55,.12)}})
+shots.forEach(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;for(let z of foes){if(!b.dead&&Math.hypot(b.x-z.x,b.y-z.y)<z.r+5){z.hp-=b.damage;b.dead=true;if(z.hp<=0){z.dead=true;kills++;score+=z.boss?100:10;coins+=z.boss?30:2;if(Math.random()<.17)drops.push({x:z.x,y:z.y,type:'heal'});for(let i=0;i<7;i++)sparks.push({x:z.x,y:z.y,r:2+Math.random()*4,life:18})}break}}});
+shots=shots.filter(b=>!b.dead&&b.x>-10&&b.x<w+10&&b.y>-10&&b.y<h+10);foes=foes.filter(z=>!z.dead);
+drops.forEach(d=>{if(Math.hypot(d.x-player.x,d.y-player.y)<25){if(d.type==='heal'){player.hp=Math.min(100,player.hp+25);say('+25 HEALTH')}else coins+=5;d.dead=true;tone(420,.1,'sine')}});drops=drops.filter(d=>!d.dead);sparks.forEach(p=>p.life-=dt);sparks=sparks.filter(p=>p.life>0);
+let newLevel=1+Math.floor(kills/10);if(newLevel>level){level=newLevel;say('LEVEL '+level+'! Zombies तेज हो गए');tone(520,.2,'sine')}
+if(frame%5===0)hud();draw();if(player.hp<=0){hud();end();return}requestAnimationFrame(loop)}
+function bind(id,k){let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();key[k]=true;if(k==='fire')shoot()});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>key[k]=false))}
+[['left','left'],['right','right'],['up','up'],['down','down'],['fire','fire']].forEach(a=>bind(...a));
+window.addEventListener('keydown',e=>{let m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'fire'};if(m[e.key]){key[m[e.key]]=true;e.preventDefault();if(e.key===' ')shoot()}});window.addEventListener('keyup',e=>{let m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'fire'};if(m[e.key])key[m[e.key]]=false});
+$('start').onclick=start;
+$('switch').onclick=()=>{gun=gun==='AK-47'?'Shotgun':'AK-47';say('Equipped: '+gun);hud();tone(300,.08)};
+$('heal').onclick=()=>{if(!alive)return say('पहले गेम Start करो');if(coins<10)return say('10 coins चाहिए');if(player.hp>=100)return say('Health पहले से Full है');coins-=10;player.hp=Math.min(100,player.hp+45);hud();say('Health +45');tone(500,.15,'sine')};
+$('shop').onclick=()=>{if(!alive)return say('पहले गेम Start करो');if(coins>=20){coins-=20;if(gun==='AK-47')akAmmo+=80;else sgAmmo+=18;hud();say('Ammo खरीद लिया!')}else say('Ammo खरीदने के लिए 20 coins चाहिए')};
+$('sound').onclick=()=>{sound=!sound;$('sound').innerHTML=sound?'🔊 SOUND ON':'🔇 SOUND OFF';if(sound)tone(400,.1,'sine')};
+resize();
+})();
+</script></body></html>
